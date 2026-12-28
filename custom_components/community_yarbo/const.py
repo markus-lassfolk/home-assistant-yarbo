@@ -121,6 +121,11 @@ HEARTBEAT_TIMEOUT_SECONDS = 60
 # Retry delay for telemetry loop reconnection
 TELEMETRY_RETRY_DELAY_SECONDS = 30
 
+# Pause before restarting a telemetry stream that ended without an error.
+# Kept short because paho reconnects on its own; it only has to be non-zero
+# so the event loop can run between attempts.
+TELEMETRY_STREAM_RESTART_DELAY_SECONDS = 1
+
 # hass.data storage keys
 DATA_COORDINATOR = "coordinator"
 DATA_CLIENT = "client"

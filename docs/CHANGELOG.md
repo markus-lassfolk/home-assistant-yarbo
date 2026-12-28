@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Home Assistant freeze on MQTT disconnect** — the telemetry loop now pauses before restarting a stream that ended without an error. It used to restart at once, which blocked the event loop until Home Assistant was restarted.
+
 ---
 
 ## [2026.4.270] — 2026-04-27
