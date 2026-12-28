@@ -46,6 +46,7 @@ from .const import (
     OPT_POLL_INTERVAL,
     OPT_TELEMETRY_THROTTLE,
     TELEMETRY_RETRY_DELAY_SECONDS,
+    TELEMETRY_STREAM_RESTART_DELAY_SECONDS,
     get_activity_state,
     is_active_only_diagnostic_command,
     is_active_operation,
@@ -1239,6 +1240,11 @@ class YarboDataCoordinator(DataUpdateCoordinator[YarboTelemetry]):
                     ):
                         self._last_plan_fetch_attempt = now
                         self.hass.async_create_task(self._fetch_plans_when_active())
+                # watch_telemetry() ends without raising while MQTT is disconnected, and
+                # then ends again at once on every restart. Without a pause this loop never
+                # yields, which freezes Home Assistant and also blocks the reconnect.
+                _LOGGER.debug("Telemetry stream ended, restarting")
+                await asyncio.sleep(TELEMETRY_STREAM_RESTART_DELAY_SECONDS)
             except asyncio.CancelledError:
                 _LOGGER.debug("Telemetry loop cancelled")
                 raise

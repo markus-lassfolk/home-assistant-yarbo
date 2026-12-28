@@ -112,6 +112,69 @@ class TestTelemetryLoopEventLoopClosed:
                 pass
 
 
+class TestTelemetryLoopStreamEnds:
+    """_telemetry_loop must yield when the stream ends while MQTT is disconnected."""
+
+    async def test_telemetry_loop_does_not_spin_when_stream_ends(self) -> None:
+        """A stream that ends at once must not starve the event loop."""
+        coord = _make_coordinator_for_tasks()
+        calls = 0
+
+        async def _ended_gen() -> AsyncGenerator[Any, None]:
+            nonlocal calls
+            calls += 1
+            if calls > 100:
+                # A spinning loop never yields, so a timeout could not stop it.
+                raise asyncio.CancelledError
+            return
+            yield  # pragma: no cover -- makes this function an async generator
+
+        coord.client.watch_telemetry = MagicMock(side_effect=lambda: _ended_gen())
+
+        task = asyncio.create_task(coord._telemetry_loop())
+        try:
+            await asyncio.sleep(0.05)
+            assert calls == 1, f"Stream restarted {calls} times without a pause"
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def test_telemetry_loop_restarts_stream_after_pause(self) -> None:
+        """Telemetry must resume once MQTT is connected again."""
+        coord = _make_coordinator_for_tasks()
+        coord.async_set_updated_data = MagicMock()  # type: ignore[method-assign]
+        coord._logged_high_listeners = True
+        connected = False
+        telemetry = MagicMock()
+
+        async def _gen() -> AsyncGenerator[Any, None]:
+            if connected:
+                yield telemetry
+                await asyncio.Event().wait()
+
+        coord.client.watch_telemetry = MagicMock(side_effect=lambda: _gen())
+
+        with (
+            patch(
+                "custom_components.community_yarbo.coordinator."
+                "TELEMETRY_STREAM_RESTART_DELAY_SECONDS",
+                0.01,
+            ),
+            patch("custom_components.community_yarbo.coordinator.async_call_later"),
+        ):
+            task = asyncio.create_task(coord._telemetry_loop())
+            try:
+                await asyncio.sleep(0.05)
+                coord.async_set_updated_data.assert_not_called()
+                connected = True
+                await asyncio.sleep(0.1)
+                coord.async_set_updated_data.assert_called_once_with(telemetry)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+
 class TestHeartbeatWatchdogEventLoopClosed:
     """GlitchTip #34: _heartbeat_watchdog stops gracefully when event loop closes."""
 
